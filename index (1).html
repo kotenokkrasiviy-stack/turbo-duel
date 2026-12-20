@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><title>Турбо-Дуэль — гонка вдвоём</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:dark}
+html,body{height:100%;margin:0;background:#0b0e14;color:#eef;font:14px system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none}
+.scr{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:rgba(8,10,18,.94);overflow:auto;padding:12px;z-index:5}
+#keys,#pause,#res{z-index:8}.hide{display:none!important}
+h1{margin:0;font-size:30px;letter-spacing:1px}h2{margin:0 0 6px}
+.pns{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.pn{background:#161b2a;border:1px solid #2c3556;border-radius:12px;padding:12px;width:300px}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0;justify-content:space-between}
+button,select,input{font:inherit;background:#232b45;color:#fff;border:1px solid #3a4676;border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button:hover:not(:disabled){background:#34407a}button:disabled{opacity:.4}
+input[type=color]{padding:0;width:40px;height:26px}
+.big{background:#e8453c;border-color:#ff7a6e;font-size:18px;padding:10px 28px}
+.bar{height:6px;background:#0007;border-radius:3px;margin:2px 0 5px}.bar i{display:block;height:100%;border-radius:3px;background:#4cf}
+.av{width:56px;height:56px;border-radius:50%;background:#333 center/cover;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:11px;flex:none}
+.opts{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center}
+.hud{position:fixed;top:0;bottom:0;width:50%;pointer-events:none;font-weight:700;text-shadow:0 1px 3px #000;z-index:3}
+.p0{left:0}.p1{right:0}
+.tp{position:absolute;top:10px;left:12px;display:flex;gap:8px;align-items:center}
+.hud img{width:36px;height:36px;border-radius:50%;object-fit:cover}
+.ps{position:absolute;top:8px;right:14px;font-size:26px}
+.bs{position:absolute;left:12px;bottom:64px;width:32%}
+.sp{position:absolute;right:14px;bottom:60px;font-size:40px}
+.ms{position:absolute;top:40%;width:100%;text-align:center;font-size:40px}
+.kcs{position:absolute;bottom:8px;left:6px;right:6px;text-align:center}
+.kc{display:inline-block;padding:3px 7px;margin:2px;border:1px solid #fff6;border-radius:6px;background:#0009;font-size:12px}
+.kc.on,.kb.on{background:#ffd23f;color:#000;transform:translateY(2px)}.kb.wait{background:#e8453c}
+#dv{position:fixed;left:50%;top:0;bottom:0;width:3px;background:#000;z-index:4;margin-left:-1px;pointer-events:none}
+#cd{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:130px;font-weight:900;pointer-events:none;text-shadow:0 4px 24px #000;z-index:6}
+#fps{position:fixed;top:4px;left:50%;transform:translateX(-50%);font-size:11px;opacity:.7;z-index:6;pointer-events:none}
+#fh{position:fixed;top:44%;left:50%;transform:translateX(-50%);background:#000c;border:1px solid #ffd23f;border-radius:10px;padding:10px 18px;z-index:6;pointer-events:none;font-size:16px}
+</style></head><body>
+<canvas id="c" tabindex="0"></canvas><div id="hud"></div><div id="cd"></div><div id="fps"></div><div id="fh" class="hide">Кликните по игре — вернётся управление с клавиатуры</div>
+<div id="menu" class="scr"><h1>🏁 ТУРБО-ДУЭЛЬ</h1><div class="pns" id="pns"></div>
+<div class="opts">Графика <select id="q"><option value="0">Авто</option><option value="1">Низкая</option><option value="2">Средняя</option><option value="3">Высокая</option><option value="4">Ультра</option></select>
+Круги <select id="lp"><option>1</option><option>2</option><option selected>3</option><option>5</option><option>10</option></select>
+Боты <select id="bt"><option>0</option><option selected>2</option><option>3</option><option>5</option></select>
+<button id="mk">⌨ Настройка клавиш</button></div>
+<button class="big" id="go">СТАРТ</button><small>Esc — пауза. Аватарку можно выбрать из галереи или папок ноутбука. После старта кликните по игре, чтобы клавиши работали.</small></div>
+<div id="keys" class="scr hide"><h1>⌨ Настройка клавиш</h1><div id="km"></div><div class="pns" id="kt"></div>
+<div class="opts"><button id="kr">Сбросить всё</button><button id="ko" class="big">Готово</button></div></div>
+<div id="pause" class="scr hide"><h1>Пауза</h1><button id="pr" class="big">Продолжить</button><button id="pk">⌨ Настройка клавиш</button><button id="px">В гараж</button></div>
+<div id="res" class="scr hide"><h1>Результаты</h1><div id="rl"></div><button id="rx" class="big">В гараж</button></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),cl=(v,a,b)=>Math.max(a,Math.min(b,v)),PI2=Math.PI*2,rnd=()=>Math.random()-.5,esc=s=>s.replace(/[&<>"]/g,c=>"&#"+c.charCodeAt()+";");
+const hsl=(h,s,l)=>{const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return Math.round(255*(l-a*Math.max(-1,Math.min(k-3,9-k,1))))};return[f(0),f(8),f(4)]};
+const hex=c=>"#"+c.map(v=>v.toString(16).padStart(2,"0")).join(""),unhex=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const NAMES=["Жигули ВАЗ-2105","Лада Нива","Москвич-412","Волга ГАЗ-24","Лада Приора","Lada Vesta Sport","Daewoo Matiz","Škoda Octavia RS","Renault Logan","Toyota Corolla","Honda Civic Type R","VW Golf GTI","Ford Focus RS","Subaru Impreza WRX","Mitsubishi Evo X","Nissan Skyline R34","Toyota Supra","Mazda RX-7","Nissan 370Z","BMW M3","Mercedes-AMG C63","Audi RS6","Dodge Charger","Ford Mustang GT","Chevrolet Corvette","Porsche 911 Turbo","Aston Martin DB11","Ferrari F8","Lamborghini Huracán","Lamborghini Aventador","McLaren 720S","Pagani Huayra","Koenigsegg Jesko","Bugatti Chiron","Bugatti Veyron"];
+const CARS=NAMES.map((n,i)=>{const t=i/34,h=(i*37)%17/16,h2=(i*11)%13/12;return{n,i,t,max:33+80*Math.pow(t,1.1),acc:9+22*t+3*h2,grip:.8+.45*t+.1*h,mass:900+1100*h,L:3.9+.9*h2+.3*t,W:1.75+.2*t,H:1.55-.3*t+.1*h2,col:hsl((i*.137)%1,.65,.5)}});
+const ACT=["gas","brk","left","right","drift","nitro","ram","shield"],AL=["Газ","Тормоз / назад","Влево","Вправо","Дрифт (ручник)","Нитро","Таран-рывок","Щит (блок)"],SL=["Газ","Торм","◀","▶","Дрифт","Нитро","Таран","Щит"];
+const DEF=[{gas:"KeyW",brk:"KeyS",left:"KeyA",right:"KeyD",drift:"ShiftLeft",nitro:"KeyE",ram:"KeyQ",shield:"KeyF"},{gas:"ArrowUp",brk:"ArrowDown",left:"ArrowLeft",right:"ArrowRight",drift:"ShiftRight",nitro:"Period",ram:"Comma",shield:"Slash"}];
+let KB=JSON.parse(JSON.stringify(DEF));try{const s=JSON.parse(localStorage.getItem("kb"));if(s&&s.length==2&&ACT.every(a=>s[0][a]&&s[1][a]))KB=s}catch(e){}
+const sv=()=>{try{localStorage.setItem("kb",JSON.stringify(KB))}catch(e){}};
+const kn=c=>({ArrowUp:"↑",ArrowDown:"↓",ArrowLeft:"←",ArrowRight:"→",ShiftLeft:"L⇧",ShiftRight:"R⇧",Space:"Пробел",Period:".",Comma:",",Slash:"/",Semicolon:";",Quote:"'",Enter:"Enter"}[c]||c.replace(/^(Key|Digit|Numpad)/,""));
+const UP=[["eng","Двигатель"],["nit","Нитро"],["tir","Шины"],["arm","Броня"]];
+const P=[12,16].map((c,i)=>({nick:"Игрок "+(i+1),av:"",car:c,col:"",up:{eng:0,nit:0,tir:0,arm:0},cr:8000}));
+const cfg={q:0,laps:3,bots:2},G={on:0,cars:[],hum:[],paused:0,fin:0,cams:[]};
+const Q=[{n:"Низкая",pr:.7,rg:350,em:.3,sh:0},{n:"Средняя",pr:1,rg:550,em:.6,sh:1},{n:"Высокая",pr:Math.min(devicePixelRatio,1.5),rg:800,em:1,sh:2},{n:"Ультра",pr:Math.min(devicePixelRatio,2),rg:1100,em:1.5,sh:3}];
+let qi=2;
+/* ---------- трасса ---------- */
+const cv=$("#c"),X=cv.getContext("2d");let W=0,Hh=0,PR=1;
+const N=300,HW=17,CP=[],TN=[],TA=[],TREES=[];
+for(let i=0;i<N;i++){const t=i/N*PI2,r=420+90*Math.sin(3*t)+50*Math.cos(2*t+1);CP.push([Math.cos(t)*r*1.4,Math.sin(t)*r])}
+for(let i=0;i<N;i++){const a=CP[i],b=CP[(i+1)%N],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);TA.push(Math.atan2(dx,dz));TN.push([dz/l,-dx/l])}
+for(let k=0,n=0;n<110&&k<3000;k++){const x=rnd()*1900,z=rnd()*1500;let m=1e9;for(const p of CP)m=Math.min(m,Math.hypot(p[0]-x,p[1]-z));if(m<HW+14)continue;n++;TREES.push([x,z,7+Math.random()*7])}
+function applyQ(){const q=Q[qi];PR=q.pr;W=innerWidth;Hh=innerHeight;cv.width=Math.round(W*PR);cv.height=Math.round(Hh*PR)}
+addEventListener("resize",applyQ);applyQ();
+/* частицы */
+const NP=500,pp=new Float32Array(NP*3).fill(-999),pc=new Float32Array(NP*3),pv=new Float32Array(NP*3),pl=new Float32Array(NP);let pi=0;
+function emit(x,y,z,vx,vy,vz,r,g,b,life){const i=pi++%NP;pp[i*3]=x;pp[i*3+1]=y;pp[i*3+2]=z;pv[i*3]=vx;pv[i*3+1]=vy;pv[i*3+2]=vz;pc[i*3]=r;pc[i*3+1]=g;pc[i*3+2]=b;pl[i]=life}
+function partStep(dt){for(let i=0;i<NP;i++)if(pl[i]>0){pl[i]-=dt;for(let k=0;k<3;k++)pp[i*3+k]+=pv[i*3+k]*dt;if(pc[i*3+2]<.4&&pc[i*3]>.9)pv[i*3+1]-=14*dt;if(pl[i]<=0)pp[i*3+1]=-999}}
+/* ---------- машины и физика ---------- */
+function mkCar(sp,col,o){const u=o.up||{eng:0,nit:0,tir:0,arm:0};
+return Object.assign({sp,base:col,L:sp.L,W:sp.W,mass:sp.mass,max:sp.max*(1+.03*u.eng),acc:sp.acc*(1+.07*u.eng),grip:sp.grip*(1+.05*u.tir),arm:1-.12*u.arm,np:2.2+.25*u.nit,nu:.22/(1+.15*u.nit),
+x:0,z:0,h:0,vx:0,vz:0,vl:0,vf:0,st:0,nt:1,dmg:0,idx:0,lap:0,ramT:0,rcd:0,shT:0,scd:0,pr:0,ps:0,pull:Math.random()<.5?-1:1,off:0,nit:0,ch:0,fov:65,fin:0,skill:1,lane:0},o)}
+function step(c,dt,i){const fx=Math.sin(c.h),fz=Math.cos(c.h),sx=fz,sz=-fx;let vf=c.vx*fx+c.vz*fz,vl=c.vx*sx+c.vz*sz;
+c.st+=(i.st-c.st)*Math.min(1,dt*10);
+if(i.ram&&!c.pr&&c.rcd<=0){c.ramT=.6;c.rcd=3.5;vf+=10}c.pr=i.ram;
+if(i.sh&&!c.ps&&c.scd<=0){c.shT=1.8;c.scd=6}c.ps=i.sh;
+c.ramT-=dt;c.rcd-=dt;c.shT-=dt;c.scd-=dt;
+const k=Math.max(.12,1-c.dmg*.85),nit=!!(i.ni&&c.nt>0&&vf>-1);c.nit=nit;
+const mx=c.max*(nit?1.28:1)*(1-c.dmg*.4),ac=c.acc*(nit?c.np:1)*k*(c.ramT>0?2.2:1);
+if(i.th>0&&vf<mx)vf+=ac*dt*Math.max(.08,1-vf/mx*.92);
+if(vf>mx)vf-=(vf-mx)*1.1*dt;
+if(i.br>0){if(vf>.5)vf=Math.max(0,vf-48*dt);else vf=Math.max(-14,vf-12*dt)}
+if(!i.th&&!i.br)vf-=vf*.3*dt;
+vf-=vf*.03*dt;
+const hb=i.hb,g=c.grip*(hb?.17:1)*(c.off?.55:1)/(1+Math.abs(vf)/150);
+if(hb)vf-=Math.sign(vf)*Math.min(Math.abs(vf),9*dt);
+vl-=vl*Math.min(1,g*8*dt);
+if(nit)c.nt-=dt*c.nu;else c.nt=Math.min(1,c.nt+dt*(.035+(Math.abs(vl)>5&&Math.abs(vf)>14?.15:0)));
+const yaw=c.st*(hb?1.5:1)*2.3*Math.min(1,Math.abs(vf)/9)*(Math.sign(vf)||0)/(1+Math.abs(vf)/70)*(.75+.35*c.grip)+c.pull*c.dmg*.3*Math.min(1,Math.abs(vf)/20);
+c.vx=fx*vf+sx*vl;c.vz=fz*vf+sz*vl;c.h+=yaw*dt;c.x+=c.vx*dt;c.z+=c.vz*dt;c.vl=vl;c.vf=vf}
+function hitC(c,amt,imp,x,z){if(c.shT>0)amt*=.15;c.dmg=Math.min(1,c.dmg+amt*c.arm);if(imp>4)for(let k=0;k<8*Q[qi].em;k++)emit(x,.6,z,rnd()*14,Math.random()*6,rnd()*14,1,.85,.3,.5)}
+function near(c){let b=1e18,bi=c.idx;for(let k=-10;k<=10;k++){const i=(c.idx+k+N)%N,dx=c.x-CP[i][0],dz=c.z-CP[i][1],d=dx*dx+dz*dz;if(d<b){b=d;bi=i}}return bi}
+function wall(c,dt){const ni=near(c);if(c.idx>N*.75&&ni<N*.25)c.lap++;else if(c.idx<N*.25&&ni>N*.75)c.lap--;c.idx=ni;
+const p=CP[ni],n=TN[ni],d=(c.x-p[0])*n[0]+(c.z-p[1])*n[1],a=Math.abs(d);c.off=a>HW;
+if(c.off){c.vx*=1-dt*.9;c.vz*=1-dt*.9}
+if(a>HW+2){const s=Math.sign(d),vn=(c.vx*n[0]+c.vz*n[1])*s,e=a-HW-2;c.x-=n[0]*s*e;c.z-=n[1]*s*e;if(vn>0){c.vx-=1.35*vn*n[0]*s;c.vz-=1.35*vn*n[1]*s;c.vx*=.97;c.vz*=.97;hitC(c,vn*.0055,vn,c.x,c.z)}}}
+const cc=c=>{const f=Math.sin(c.h),z=Math.cos(c.h),d=c.L*.27;return[[c.x+f*d,c.z+z*d],[c.x-f*d,c.z-z*d]]};
+function pairs(){const A=G.cars;for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const a=A[i],b=A[j];if(Math.abs(a.x-b.x)>7||Math.abs(a.z-b.z)>7)continue;let hit=0;
+for(const p of cc(a))for(const q of cc(b)){if(hit)continue;const dx=q[0]-p[0],dz=q[1]-p[1],d=Math.hypot(dx,dz),r=(a.W+b.W)*.6;if(d<r&&d>1e-4){hit=1;
+const nx=dx/d,nz=dz/d,ov=r-d,ia=1/a.mass,ib=1/b.mass,s=ia+ib;a.x-=nx*ov*ia/s;a.z-=nz*ov*ia/s;b.x+=nx*ov*ib/s;b.z+=nz*ov*ib/s;
+const rv=(b.vx-a.vx)*nx+(b.vz-a.vz)*nz;if(rv<0){const jn=-1.4*rv/s,ka=b.ramT>0?1.7:1,kb=a.ramT>0?1.7:1,im=-rv;
+a.vx-=jn*ia*nx*ka;a.vz-=jn*ia*nz*ka;b.vx+=jn*ib*nx*kb;b.vz+=jn*ib*nz*kb;
+a.h+=cl(((p[0]-a.x)*nz-(p[1]-a.z)*nx)*im*2.7/a.mass,-.6,.6);b.h-=cl(((q[0]-b.x)*nz-(q[1]-b.z)*nx)*im*2.7/b.mass,-.6,.6);
+if(im>2){hitC(a,im*.004*Math.sqrt(b.mass/a.mass)*ka,im,p[0],p[1]);hitC(b,im*.004*Math.sqrt(a.mass/b.mass)*kb,im,q[0],q[1])}}}}}}
+function ai(c){const sp=Math.hypot(c.vx,c.vz),j=(c.idx+Math.floor(6+sp*.13))%N,p=CP[j],n=TN[j],tx=p[0]+n[0]*c.lane,tz=p[1]+n[1]*c.lane;
+let a=Math.atan2(tx-c.x,tz-c.z)-c.h;a=Math.atan2(Math.sin(a),Math.cos(a));const j2=(j+15)%N,ct=Math.abs(Math.atan2(Math.sin(TA[j2]-TA[j]),Math.cos(TA[j2]-TA[j]))),vt=c.max*c.skill*Math.max(.55,1-ct*.9);
+return{th:sp<vt?1:0,br:sp>vt*1.12?1:0,st:cl(a*2.2,-1,1),hb:Math.abs(a)>.55&&sp>22,ni:ct<.04&&Math.abs(a)<.15,ram:0,sh:0}}
+const down=new Set(),hum=c=>{const k=KB[c.p],d=a=>down.has(k[a])?1:0;return{th:d("gas"),br:d("brk"),st:d("left")-d("right"),hb:d("drift"),ni:d("nitro"),ram:d("ram"),sh:d("shield")}};
+const prog=c=>c.fin?1e7-c.fin:c.lap*N+c.idx;
+/* ---------- 3D-проекция на Canvas 2D ---------- */
+let C;const SK=[170,214,255],LD=[.458,.815,.356];
+function setCam(cam,VX,VW,VH){const dx=cam.tx-cam.x,dy=cam.ty-cam.y,dz=cam.tz-cam.z,l=Math.hypot(dx,dy,dz),fx=dx/l,fy=dy/l,fz=dz/l,rl=Math.hypot(fz,fx)||1,rx=-fz/rl,rz=fx/rl;
+C={x:cam.x,y:cam.y,z:cam.z,fx,fy,fz,rx,rz,ux:-rz*fy,uy:rz*fx-rx*fz,uz:rx*fy,F:VH/2/Math.tan(cam.fov*Math.PI/360),VX,VW,VH}}
+const cp=(x,y,z)=>{const a=x-C.x,b=y-C.y,c=z-C.z;return[a*C.rx+c*C.rz,a*C.ux+b*C.uy+c*C.uz,a*C.fx+b*C.fy+c*C.fz]};
+const col=(c,l,d)=>{const f=cl((d-60)/Q[qi].rg,0,.9);return`rgb(${(c[0]*l*(1-f)+SK[0]*f)|0},${(c[1]*l*(1-f)+SK[1]*f)|0},${(c[2]*l*(1-f)+SK[2]*f)|0})`};
+function clipN(a){const o=[];for(let i=0;i<a.length;i++){const p=a[i],q=a[(i+1)%a.length],pi=p[2]>=.3,qi2=q[2]>=.3;if(pi)o.push(p);if(pi!=qi2){const t=(.3-p[2])/(q[2]-p[2]);o.push([p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t,.3])}}return o}
+function poly(w,fill,ns){const a=clipN(w.map(p=>cp(p[0],p[1],p[2])));if(a.length<3)return;const cx=C.VX+C.VW/2,cy=C.VH/2;X.beginPath();
+for(let i=0;i<a.length;i++){const p=a[i],sx=cx+p[0]/p[2]*C.F,sy=cy-p[1]/p[2]*C.F;i?X.lineTo(sx,sy):X.moveTo(sx,sy)}X.closePath();X.fillStyle=fill;X.fill();if(!ns){X.strokeStyle=fill;X.lineWidth=1;X.stroke()}}
+const ep=(i,o,y,t)=>{t=t||0;const j=(i+1)%N,n=TN[i];return[CP[i][0]+(CP[j][0]-CP[i][0])*t+n[0]*o,y,CP[i][1]+(CP[j][1]-CP[i][1])*t+n[1]*o]};
+const FACES=[[[1,3,7,5],1,0,0],[[0,4,6,2],-1,0,0],[[2,6,7,3],0,1,0],[[4,5,7,6],0,0,1],[[0,2,3,1],0,0,-1]];
+function carFaces(c,d){const ch=Math.cos(c.h),sh=Math.sin(c.h),F=[],wp=(x,y,z)=>[c.x+x*ch+z*sh,y,c.z-x*sh+z*ch];
+const box=(cx,cy,cz,w,h,l,rgb,em)=>{const cs=[];for(let i=0;i<8;i++)cs.push(wp(cx+(i&1?1:-1)*w/2,cy+(i&2?1:-1)*h/2,cz+(i&4?1:-1)*l/2));
+for(const f of FACES){const nx=f[1]*ch+f[3]*sh,ny=f[2],nz=-f[1]*sh+f[3]*ch,pts=f[0].map(i=>cs[i]),mx=(pts[0][0]+pts[2][0])/2,my=(pts[0][1]+pts[2][1])/2,mz=(pts[0][2]+pts[2][2])/2;
+if((mx-C.x)*nx+(my-C.y)*ny+(mz-C.z)*nz>=0)continue;const l2=em?1:.45+.6*Math.max(0,nx*LD[0]+ny*LD[1]+nz*LD[2]);F.push([Math.hypot(mx-C.x,my-C.y,mz-C.z),pts,col(rgb,Math.min(1.15,l2),d)])}};
+const dm=c.dmg,bc=c.base.map(v=>v*(1-dm*.6)+13*dm*.6),h=c.sp.H,bh=h*.45*(1-.25*dm),chh=h*.42*(1-.3*dm),L=c.L,Wd=c.W;
+for(const a of[-1,1])for(const z of[-1,1])box(a*Wd*.5,.36,z*L*.31,.3,.72,.72,[22,22,22]);
+box(0,.3+bh/2,0,Wd,bh,L,bc);box(dm*.1,.3+bh+chh/2,-L*.06,Wd*.82,chh,L*.45,[34,46,62]);
+if(c.sp.t>.4)box(0,.3+h*.6,-L*.5+.1,Wd*.95,.06,.4,bc);
+for(const a of[-1,1]){box(a*Wd*.32,.3+h*.25,L*.5,.3,.14,.06,[255,255,230],1);box(a*Wd*.32,.3+h*.25,-L*.5,.3,.14,.06,[255,40,40],1)}
+if(c.nit){const t=1.6+Math.random()*1.4;F.push([d-.5,[wp(-.3,.55,-L*.5),wp(.3,.55,-L*.5),wp(0,.55,-L*.5-t)],"rgba(110,200,255,.9)"]);F.push([d-.6,[wp(-.15,.55,-L*.5),wp(.15,.55,-L*.5),wp(0,.55,-L*.5-t*.6)],"rgba(255,170,60,.95)"])}
+F.sort((a,b)=>b[0]-a[0]);return F}
+function drawCar(c,d,me){for(const f of carFaces(c,d))poly(f[1],f[2],1);
+if(c.shT>0){const v=cp(c.x,.8,c.z);if(v[2]>.5){const r=c.L*.75*C.F/v[2];X.beginPath();X.arc(C.VX+C.VW/2+v[0]/v[2]*C.F,C.VH/2-v[1]/v[2]*C.F,r,0,PI2);X.fillStyle="rgba(68,221,255,.25)";X.fill();X.strokeStyle="rgba(150,240,255,.8)";X.lineWidth=2;X.stroke()}}
+if(c!==me&&d<160){const v=cp(c.x,2.3,c.z);if(v[2]>1){X.font="bold 12px system-ui";X.textAlign="center";X.fillStyle="#fff";X.strokeStyle="#000";X.lineWidth=3;const x=C.VX+C.VW/2+v[0]/v[2]*C.F,y=C.VH/2-v[1]/v[2]*C.F;X.strokeText(c.name,x,y);X.fillText(c.name,x,y)}}}
+function shadow(c){const q=Q[qi];if(!q.sh)return;const ch=Math.cos(c.h),sh=Math.sin(c.h),sp=(ox,oz,k,f)=>{const o=[];for(const[a,z]of[[-1,-1],[1,-1],[1,1],[-1,1]]){const x=a*c.W*.55*k,zz=z*c.L*.52*k;o.push([c.x+x*ch+zz*sh+ox,.06,c.z-x*sh+zz*ch+oz])}poly(o,f,1)};
+if(q.sh==1)sp(0,0,1,"rgba(0,0,0,.4)");else if(q.sh==2)sp(-.9,-.6,1,"rgba(0,0,0,.38)");else{sp(-1,-.7,1.25,"rgba(0,0,0,.14)");sp(-.9,-.6,1.05,"rgba(0,0,0,.28)")}}
+function scene(me){const q=Q[qi],rl=Math.hypot(C.fx,C.fz)||1,hp=cp(C.x+C.fx/rl*2e4,C.y,C.z+C.fz/rl*2e4),hy=cl(C.VH/2-hp[1]/hp[2]*C.F,-20,C.VH+20);
+let g=X.createLinearGradient(0,0,0,hy);g.addColorStop(0,"#3c82dc");g.addColorStop(1,"#aad6ff");X.fillStyle=g;X.fillRect(C.VX,0,C.VW,hy+1);
+g=X.createLinearGradient(0,hy,0,C.VH);g.addColorStop(0,"#9ccfa6");g.addColorStop(.3,"#2f6b34");g.addColorStop(1,"#265a2b");X.fillStyle=g;X.fillRect(C.VX,hy,C.VW,C.VH-hy);
+const seg=[];for(let i=0;i<N;i++){const a=CP[i],d=Math.hypot(a[0]-C.x,a[1]-C.z);if(d>q.rg)continue;if(cp(a[0],0,a[1])[2]<-25)continue;seg.push([i,d])}
+for(const[i,d]of seg){poly([ep(i,-HW,.02),ep(i,HW,.02),ep(i,HW,.02,1),ep(i,-HW,.02,1)],col([48,48,56],1,d));
+for(const s of[-1,1]){poly([ep(i,s*(HW-1.4),.04),ep(i,s*(HW-.8),.04),ep(i,s*(HW-.8),.04,1),ep(i,s*(HW-1.4),.04,1)],col([235,235,235],1,d));
+poly([ep(i,s*HW,.03),ep(i,s*(HW+1.4),.03),ep(i,s*(HW+1.4),.03,1),ep(i,s*HW,.03,1)],col(i%2?[220,40,40]:[240,240,240],1,d))}
+if(i%4<2)poly([ep(i,-.2,.04),ep(i,.2,.04),ep(i,.2,.04,1),ep(i,-.2,.04,1)],col([230,230,120],1,d));
+if(i==0)for(let k=0;k<8;k++)poly([ep(0,-HW+k*HW/4,.06),ep(0,-HW+(k+1)*HW/4,.06),ep(0,-HW+(k+1)*HW/4,.06,.25),ep(0,-HW+k*HW/4,.06,.25)],col(k%2?[20,20,20]:[250,250,250],1,d))}
+for(const c of G.cars)shadow(c);
+const it=[];
+for(const[i,d]of seg)for(const s of[-1,1])it.push([d,()=>poly([ep(i,s*(HW+2),0),ep(i,s*(HW+2),0,1),ep(i,s*(HW+2),1.4,1),ep(i,s*(HW+2),1.4)],col([165,165,175],i%2?.82:1,d))]);
+for(const t of TREES){const d=Math.hypot(t[0]-C.x,t[1]-C.z);if(d>q.rg*.85||cp(t[0],0,t[1])[2]<1)continue;it.push([d,()=>{const x=t[0],z=t[1],a=3.2*C.rx,b=3.2*C.rz,h=t[2];
+poly([[x-C.rx*.5,0,z-C.rz*.5],[x+C.rx*.5,0,z+C.rz*.5],[x+C.rx*.5,3,z+C.rz*.5],[x-C.rx*.5,3,z-C.rz*.5]],col([90,58,32],1,d));
+poly([[x-a,3,z-b],[x+a,3,z+b],[x,3+h,z]],col([28,84,40],1,d));poly([[x-a,3,z-b],[x,3,z],[x,3+h,z]],col([42,116,56],1,d))}])}
+it.sort((a,b)=>b[0]-a[0]);for(const x of it)x[1]();
+const it2=[];for(const c of G.cars){const d=Math.hypot(c.x-C.x,c.z-C.z);if(d<q.rg&&cp(c.x,1,c.z)[2]>-8)it2.push([d,()=>drawCar(c,d,me)])}
+for(let i=0;i<NP;i++)if(pl[i]>0){const d=Math.hypot(pp[i*3]-C.x,pp[i*3+2]-C.z);it2.push([d,()=>{const v=cp(pp[i*3],pp[i*3+1],pp[i*3+2]);if(v[2]<.5)return;X.globalAlpha=Math.min(.7,pl[i]*1.5);X.fillStyle=`rgb(${pc[i*3]*255|0},${pc[i*3+1]*255|0},${pc[i*3+2]*255|0})`;X.beginPath();X.arc(C.VX+C.VW/2+v[0]/v[2]*C.F,C.VH/2-v[1]/v[2]*C.F,Math.max(1.2,.7*C.F/v[2]),0,PI2);X.fill();X.globalAlpha=1}])}
+it2.sort((a,b)=>b[0]-a[0]);for(const x of it2)x[1]()}
+function render(){X.setTransform(PR,0,0,PR,0,0);X.clearRect(0,0,W,Hh);const w=W/2;
+G.hum.forEach((me,p)=>{X.save();X.beginPath();X.rect(p*w,0,w,Hh);X.clip();setCam(G.cams[p],p*w,w,Hh);scene(me);X.restore()})}
+/* ---------- гонка ---------- */
+let H=[],last=0,fa=0,fc=0;
+function start(){G.cars=[];G.hum=[];G.t=0;G.cd=3.4;G.fc=0;G.paused=0;G.fin=0;G.on=1;G.first=0;pl.fill(0);pp.fill(-999);
+const tot=2+cfg.bots,tiers=P.map(p=>p.car);
+for(let i=0;i<tot;i++){const hp=i<2,idx=N-1-(i>>1),lat=(i&1?4.5:-4.5),sp=CARS[hp?P[i].car:cl(Math.round(Math.min(...tiers)-3+Math.random()*(Math.abs(tiers[0]-tiers[1])+8)),0,34)],
+col=hp?(P[i].col?unhex(P[i].col):sp.col.slice()):hsl(Math.random(),.65,.5),
+c=mkCar(sp,col,{p:i,bot:!hp,up:hp?P[i].up:null,name:hp?P[i].nick:"Бот "+(i-1)});
+c.x=CP[idx][0]+TN[idx][0]*lat;c.z=CP[idx][1]+TN[idx][1]*lat;c.h=c.ch=TA[idx];c.idx=idx;c.skill=.85+Math.random()*.14;c.lane=rnd()*14;
+if(hp)G.hum.push(c);G.cars.push(c)}
+$("#hud").innerHTML=[0,1].map(p=>`<div class="hud p${p}"><div class=tp>${P[p].av?`<img src="${P[p].av}">`:""}<span>${esc(P[p].nick)}</span></div><div class=ps></div><div class=bs><small>Нитро</small><div class=bar><i class=nt></i></div><small>Корпус</small><div class=bar><i class=dm></i></div><span class=lp></span></div><div class=sp></div><div class=ms></div><div class=kcs>${ACT.map((a,j)=>`<span class=kc>${SL[j]} ${kn(KB[p][a])}</span>`).join("")}</div></div>`).join("")+"<div id=dv></div>";
+H=[0,1].map(p=>{const e=$(".hud.p"+p),q=s=>e.querySelector(s);return{sp:q(".sp"),lp:q(".lp"),ps:q(".ps"),nt:q(".nt"),dm:q(".dm"),ms:q(".ms"),kc:[...e.querySelectorAll(".kc")]}});
+G.cams=[0,1].map(()=>({x:0,y:3,z:0,tx:0,ty:1,tz:1,fov:65}));
+["#menu","#res","#pause"].forEach(s=>$(s).classList.add("hide"));
+qi=cfg.q==0?2:cfg.q-1;applyQ();cv.focus()}
+function toGarage(){G.on=0;G.cars=[];G.hum=[];$("#hud").innerHTML="";$("#cd").textContent="";$("#fh").classList.add("hide");["#pause","#res"].forEach(s=>$(s).classList.add("hide"));$("#menu").classList.remove("hide");menuUI()}
+function pause(v){G.paused=v;$("#pause").classList.toggle("hide",!v);if(!v)cv.focus()}
+function sim(dt){G.t+=dt;G.cd-=dt;const go=G.cd<=0,Z={th:0,br:0,st:0,hb:0,ni:0,ram:0,sh:0};$("#cd").textContent=G.cd>0?Math.ceil(G.cd):G.cd>-.8?"СТАРТ!":"";
+const A=G.cars;for(let s=0;s<3;s++){const d=dt/3;for(const c of A){const inp=!go||(c.fin&&!c.bot)?Z:c.bot?ai(c):hum(c);
+step(c,d,inp);wall(c,d);if(c.lap>cfg.laps&&!c.fin){c.fin=G.t;c.place=++G.fc;if(!c.bot&&!G.first)G.first=G.t}}pairs()}
+const em=Q[qi].em;
+for(const c of A){const fx=Math.sin(c.h),fz=Math.cos(c.h),sp=Math.hypot(c.vx,c.vz);
+if(Math.abs(c.vl)>4&&sp>12&&Math.random()<em)for(const s of[-1,1])emit(c.x-fx*c.L*.3+fz*s*c.W*.5,.3,c.z-fz*c.L*.3-fx*s*c.W*.5,rnd()*2,1,rnd()*2,.9,.9,.9,.9);
+if(c.nit&&Math.random()<em)emit(c.x-fx*(c.L*.5+1),.6,c.z-fz*(c.L*.5+1),-fx*8+rnd()*2,.5,-fz*8+rnd()*2,1,.55,.15,.35);
+if(c.dmg>.3&&Math.random()<c.dmg*em)emit(c.x+fx*c.L*.3,1,c.z+fz*c.L*.3,rnd()*2,2.5,rnd()*2,c.dmg>.8?1:.15,c.dmg>.8?.4:.15,.12,1.2)}
+G.hum.forEach((c,p)=>{const cam=G.cams[p],sp=Math.hypot(c.vx,c.vz);let d=((c.h-c.ch+Math.PI*3)%PI2)-Math.PI;c.ch+=d*Math.min(1,dt*5);const dist=8+sp*.03,fx=Math.sin(c.ch),fz=Math.cos(c.ch);
+cam.x=c.x-fx*dist+(c.nit?rnd()*.3:0);cam.y=3+sp*.012;cam.z=c.z-fz*dist;cam.tx=c.x+fx*5;cam.ty=1.3;cam.tz=c.z+fz*5;
+c.fov+=((62+sp*.22+(c.nit?14:0))-c.fov)*Math.min(1,dt*4);cam.fov=c.fov});
+partStep(dt);
+const rk=[...A].sort((a,b)=>prog(b)-prog(a));
+G.hum.forEach((c,p)=>{const h=H[p],r=rk.indexOf(c)+1;h.sp.textContent=Math.round(Math.hypot(c.vx,c.vz)*3.6)+" км/ч";h.lp.textContent="Круг "+cl(c.lap,1,cfg.laps)+"/"+cfg.laps+(c.rcd<=0?" · ТАРАН ✔":"")+(c.scd<=0?" · ЩИТ ✔":"");h.ps.textContent=r+"/"+A.length+" место";
+h.nt.style.width=c.nt*100+"%";h.dm.style.width=(1-c.dmg)*100+"%";h.dm.style.background=`hsl(${(1-c.dmg)*120},80%,50%)`;h.ms.textContent=c.fin?"🏁 Финиш! "+c.place+" место":c.dmg>=1?"🔥 Машина разбита!":""});
+if(G.hum.every(c=>c.fin)||(G.first&&G.t-G.first>25))showRes(rk)}
+function showRes(rk){G.fin=1;G.paused=1;$("#cd").textContent="";rk.forEach((c,i)=>{if(!c.bot)P[c.p].cr+=Math.max(500,6000-1000*i)});
+$("#rl").innerHTML=rk.map((c,i)=>`<div class=row><b>${i+1}. ${esc(c.name)}</b><span>${c.sp.n}</span><span>${c.fin?c.fin.toFixed(1)+" с":"не финишировал"}</span>${c.bot?"":"<span>+"+Math.max(500,6000-1000*i)+" 💰</span>"}</div>`).join("");$("#res").classList.remove("hide")}
+/* ---------- меню ---------- */
+function panel(p){const q=P[p],c=CARS[q.car],bar=(v,m)=>`<div class=bar><i style="width:${100*v/m}%"></i></div>`;
+return `<div class=pn><h2>Игрок ${p+1}</h2><div class=row><label class=av style='background-image:url("${q.av}")'>${q.av?"":"Фото"}<input type=file accept="image/*" data-p=${p} data-k=av hidden></label><div><input data-p=${p} data-k=nick value="${esc(q.nick)}" maxlength=14 style="width:150px"> <input type=color data-p=${p} data-k=col value="${q.col||hex(c.col)}"></div></div>
+<div class=row><button data-a=prev data-p=${p}>◀</button><b>${c.i+1}/35 ${c.n}</b><button data-a=next data-p=${p}>▶</button></div>
+Скорость ${bar(c.max,113)}Разгон ${bar(c.acc,34)}Сцепление ${bar(c.grip,1.4)}Масса ${bar(c.mass,2000)}
+<div class=row><b>Кредиты: ${q.cr} 💰</b></div>${UP.map(([k,l])=>{const v=q.up[k];return `<div class=row><span>${l} ${"●".repeat(v)}${"○".repeat(5-v)}</span><button data-a=up data-k=${k} data-p=${p} ${v>=5||q.cr<1000*(v+1)?"disabled":""}>${v>=5?"MAX":"+ "+1000*(v+1)}</button></div>`}).join("")}</div>`}
+function menuUI(){$("#pns").innerHTML=panel(0)+panel(1)}
+$("#menu").addEventListener("click",e=>{const t=e.target.closest("button");if(!t||!t.dataset.a)return;const d=t.dataset,q=P[+d.p];
+if(d.a=="prev"||d.a=="next"){q.car=(q.car+(d.a=="next"?1:34))%35;q.col=""}else if(d.a=="up"){const l=q.up[d.k],pr=1000*(l+1);if(l<5&&q.cr>=pr){q.cr-=pr;q.up[d.k]++}}menuUI()});
+$("#menu").addEventListener("input",e=>{const d=e.target.dataset;if(d.k=="nick")P[+d.p].nick=e.target.value||"Игрок "+(+d.p+1);if(d.k=="col")P[+d.p].col=e.target.value});
+$("#menu").addEventListener("change",e=>{const d=e.target.dataset;if(d.k=="av"&&e.target.files[0]){const f=new FileReader();f.onload=()=>{P[+d.p].av=f.result;menuUI()};f.readAsDataURL(e.target.files[0])}});
+$("#q").onchange=e=>cfg.q=+e.target.value;$("#lp").onchange=e=>cfg.laps=+e.target.value;$("#bt").onchange=e=>cfg.bots=+e.target.value;
+$("#go").onclick=start;$("#px").onclick=$("#rx").onclick=toGarage;$("#pr").onclick=()=>pause(0);
+cv.addEventListener("pointerdown",()=>cv.focus());
+/* ---------- настройка клавиш ---------- */
+let rb=null;const keysOpen=()=>!$("#keys").classList.contains("hide");
+function keysUI(msg){$("#kt").innerHTML=[0,1].map(p=>`<div class=pn><h2>Игрок ${p+1}</h2>${ACT.map((a,j)=>{const w=rb&&rb.p==p&&rb.a==a;return `<div class=row><span>${AL[j]}</span><button class="kb${w?" wait":""}" data-p=${p} data-a=${a} data-c="${KB[p][a]}">${w?"нажмите клавишу…":kn(KB[p][a])}</button></div>`}).join("")}<button data-r=${p}>Сбросить Игрока ${p+1}</button></div>`).join("");
+$("#km").textContent=msg||"Нажмите на действие, затем на нужную клавишу. Esc — отмена. Нажатые клавиши подсвечиваются жёлтым — так видно, не «слипаются» ли они на ноутбуке."}
+function openKeys(){rb=null;keysUI();$("#keys").classList.remove("hide")}
+function closeKeys(){rb=null;$("#keys").classList.add("hide");if(G.on&&!G.paused)cv.focus()}
+$("#mk").onclick=$("#pk").onclick=openKeys;$("#ko").onclick=closeKeys;
+$("#kr").onclick=()=>{KB=JSON.parse(JSON.stringify(DEF));sv();keysUI()};
+$("#keys").addEventListener("click",e=>{const t=e.target.closest("button");if(!t)return;if(t.dataset.a){rb={p:+t.dataset.p,a:t.dataset.a};keysUI()}else if(t.dataset.r!==undefined){KB[+t.dataset.r]=Object.assign({},DEF[+t.dataset.r]);sv();keysUI()}});
+const used=c=>KB.some(k=>Object.values(k).includes(c));
+addEventListener("keydown",e=>{const c=e.code;
+if(rb){e.preventDefault();if(c=="Escape"){rb=null;keysUI()}else{let f=null;for(const q of[0,1])for(const b of ACT)if(KB[q][b]==c&&!(q==rb.p&&b==rb.a))f=[q,b];
+if(f)keysUI("⚠ Клавиша «"+kn(c)+"» уже занята: Игрок "+(f[0]+1)+" — "+AL[ACT.indexOf(f[1])]+". Выберите другую.");else{KB[rb.p][rb.a]=c;sv();rb=null;keysUI()}}return}
+down.add(c);
+if(c=="Escape"){if(keysOpen())closeKeys();else if(G.on&&!G.fin)pause(!G.paused)}
+if((G.on||keysOpen())&&(/^(Arrow|Space|Tab|Page|Home|End)/.test(c)||used(c)))e.preventDefault()},true);
+addEventListener("keyup",e=>{down.delete(e.code);if(G.on&&/^(Arrow|Space)/.test(e.code))e.preventDefault()},true);
+addEventListener("blur",()=>down.clear());
+addEventListener("wheel",e=>{if(G.on)e.preventDefault()},{passive:false});
+addEventListener("scroll",()=>scrollTo(0,0));
+/* ---------- главный цикл ---------- */
+function loop(ts){requestAnimationFrame(loop);const dt=Math.min(.033,(ts-last)/1000||.016);last=ts;
+document.querySelectorAll(".kb").forEach(b=>b.classList.toggle("on",down.has(b.dataset.c)));
+if(G.on){if(!G.paused)sim(dt);H.forEach((h,p)=>h.kc&&h.kc.forEach((k,j)=>k.classList.toggle("on",down.has(KB[p][ACT[j]]))));render();
+$("#fh").classList.toggle("hide",!(G.on&&!G.paused&&!keysOpen()&&document.activeElement!==cv));
+fa+=dt;fc++;if(fa>2.5){const f=fc/fa;if(cfg.q==0&&f<38&&qi>0){qi--;applyQ()}$("#fps").textContent=Math.round(f)+" FPS · "+Q[qi].n;fa=fc=0}}}
+menuUI();requestAnimationFrame(loop);
+</script></body></html>
